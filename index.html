@@ -71,12 +71,9 @@
         <tr><td>Linker Stick ← →</td><td>Lenken (ganz = auf der Stelle drehen)</td></tr>
         <tr><td>Rechter Stick ↑ ↓</td><td>Motor C</td></tr>
         <tr><td>○ Kreis (halten)</td><td>Not-Stopp</td></tr>
-        <tr><td>Steuerkreuz ↑</td><td>„Hallo“</td></tr>
-        <tr><td>Steuerkreuz ↓</td><td>„Tschüss“</td></tr>
-        <tr><td>Steuerkreuz ←</td><td>„Wie geht es dir?“</td></tr>
-        <tr><td>Steuerkreuz →</td><td>„Hehe“</td></tr>
+        <tr><td>Steuerkreuz ↑</td><td>Trompetenfanfare</td></tr>
+        <tr><td>Steuerkreuz ↓</td><td>Niederlagen-Sound</td></tr>
       </table>
-      <label class="big" style="display:block;margin-top:10px"><input type="checkbox" id="sprache" checked> Wörter am Handy sprechen (Hub spielt eine Melodie)</label>
     </div>
 
     <div class="card">
@@ -163,11 +160,11 @@ function onEvent(e) {
 }
 
 // Steuerkreuz: Taste, Ton-Nummer am Hub, Wort fuers Handy
-const DPAD = [[12, 3, 'Hallo'], [13, 4, 'Tschüss'], [14, 5, 'Wie geht es dir?'], [15, 6, 'Hehe']];
+const DPAD = [[12, 3, ''], [13, 4, '']];   // hoch = Fanfare, runter = Niederlage; links/rechts nichts
 const dpadAlt = {};
 let tonWartet = 0;
 function sprich(wort) {
-  if (!$('sprache').checked || !window.speechSynthesis) return;
+  if (!wort || !window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(wort);
   u.lang = 'de-DE';
