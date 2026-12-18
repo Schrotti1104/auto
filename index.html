@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto – PS5-Steuerung</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --line:#2c313a; --txt:#e6e8eb; --dim:#8b929c; --acc:#3d8bfd; --ok:#2fbf71; --warn:#f0a330; --err:#e5484d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width:900px; margin:0 auto; padding:24px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--dim); margin-bottom:20px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:10px 16px; font-size:15px; cursor:pointer; }
+  button.sec { background:var(--line); }
+  button:disabled { opacity:.4; cursor:default; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:700px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 12px; }
+  .stat { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--err); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); }
+  .axis { display:grid; grid-template-columns:120px 1fr 70px; align-items:center; gap:10px; margin:10px 0; }
+  .bar { position:relative; height:12px; background:var(--line); border-radius:6px; overflow:hidden; }
+  .bar span { position:absolute; top:0; bottom:0; left:50%; background:var(--acc); }
+  .bar::after { content:""; position:absolute; left:50%; top:0; bottom:0; width:1px; background:var(--dim); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:5px 0; border-bottom:1px solid var(--line); }
+  td:first-child { color:var(--dim); width:45%; }
+  input[type=range] { width:100%; }
+  #log { height:140px; overflow:auto; font:12px/1.4 ui-monospace, Consolas, monospace; background:#0f1114; border-radius:8px; padding:8px; color:var(--dim); white-space:pre-wrap; }
+  .big { font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Auto – PS5-Steuerung</h1>
+  <div class="sub">SPIKE Prime Hub mit Pybricks-Firmware · Controller per USB oder Bluetooth am PC</div>
+
+  <div class="row">
+    <button id="btnConnect">Hub verbinden</button>
+    <button id="btnStart" class="sec" disabled>Programm starten</button>
+    <button id="btnStop" class="sec" disabled>Programm stoppen</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Status</h2>
+      <div class="stat"><div class="dot" id="dHub"></div><span id="tHub">Hub nicht verbunden</span></div>
+      <div class="stat"><div class="dot" id="dProg"></div><span id="tProg">Programm läuft nicht</span></div>
+      <div class="stat"><div class="dot" id="dPad"></div><span id="tPad">Controller: Taste drücken, damit Chrome ihn erkennt</span></div>
+      <div class="stat"><div class="dot" id="dMode"></div><span id="tMode">–</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Befehle</h2>
+      <div class="axis"><span>Gas</span><div class="bar"><span id="bA"></span></div><span class="num" id="wA">–</span></div>
+      <div class="axis"><span>Lenkung</span><div class="bar"><span id="bB"></span></div><span class="num" id="wB">–</span></div>
+      <div class="axis"><span>Motor C</span><div class="bar"><span id="bC"></span></div><span class="num" id="wC">–</span></div>
+      <div class="big">Balken und Zahl = Steuerbefehl in %</div>
+    </div>
+
+    <div class="card">
+      <h2>Belegung</h2>
+      <table>
+        <tr><td>R2</td><td>Gas vorwärts</td></tr>
+        <tr><td>L2</td><td>rückwärts</td></tr>
+        <tr><td>Linker Stick ← →</td><td>Lenken (ganz = auf der Stelle drehen)</td></tr>
+        <tr><td>Rechter Stick ↑ ↓</td><td>Motor C</td></tr>
+        <tr><td>○ Kreis (halten)</td><td>Not-Stopp</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Geschwindigkeit</h2>
+      <input type="range" id="speed" min="10" max="100" value="50">
+      <div class="big">Höchstgeschwindigkeit: <span id="speedTxt">50</span> %</div>
+      <h2 style="margin-top:16px">Hub-Meldungen</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const SVC = 'c5f50001-8280-46da-89f4-6d8051e4aeef';
+const CHR = 'c5f50002-8280-46da-89f4-6d8051e4aeef';
+const DEADZONE = 0.12;
+
+let device = null, chr = null, busy = false, running = false;
+let stdoutBuf = '';
+const $ = id => document.getElementById(id);
+
+function log(t) {
+  const el = $('log');
+  el.textContent += t + '\n';
+  if (el.textContent.length > 6000) el.textContent = el.textContent.slice(-4000);
+  el.scrollTop = el.scrollHeight;
+}
+function setDot(id, cls) { $(id).className = 'dot' + (cls ? ' ' + cls : ''); }
+
+$('speed').oninput = e => $('speedTxt').textContent = e.target.value;
+
+$('btnConnect').onclick = async () => {
+  if (!navigator.bluetooth) { log('Web Bluetooth ist hier nicht verfügbar. Bitte die Seite in Chrome öffnen.'); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    chr = await svc.getCharacteristic(CHR);
+    chr.addEventListener('characteristicvaluechanged', onEvent);
+    await chr.startNotifications();
+    setDot('dHub', 'ok'); $('tHub').textContent = 'Hub verbunden: ' + (device.name || '');
+    $('btnStart').disabled = false; $('btnStop').disabled = false;
+    $('btnConnect').textContent = 'Neu verbinden';
+    log('Verbunden mit ' + (device.name || 'Hub'));
+  } catch (e) { log('Verbindung fehlgeschlagen: ' + e.message); }
+};
+
+function onDisconnect() {
+  chr = null; running = false;
+  setDot('dHub'); $('tHub').textContent = 'Hub getrennt';
+  setDot('dProg'); $('tProg').textContent = 'Programm läuft nicht';
+  $('btnStart').disabled = true; $('btnStop').disabled = true;
+  log('Hub getrennt');
+}
+
+async function sendCmd(bytes) {
+  if (!chr) return;
+  busy = true;
+  try { await chr.writeValueWithResponse(new Uint8Array(bytes)); }
+  catch (e) { log('Senden fehlgeschlagen: ' + e.message); }
+  finally { busy = false; }
+}
+$('btnStart').onclick = () => sendCmd([0x01]);   // Programm starten
+$('btnStop').onclick  = () => sendCmd([0x00]);   // Programm stoppen
+
+function onEvent(e) {
+  const d = e.target.value;
+  const type = d.getUint8(0);
+  if (type === 0x00 && d.byteLength >= 5) {           // Status-Report
+    const flags = d.getUint32(1, true);
+    running = !!(flags & (1 << 6));
+    setDot('dProg', running ? 'ok' : '');
+    $('tProg').textContent = running ? 'Programm läuft' : 'Programm läuft nicht';
+  } else if (type === 0x01) {                         // Ausgabe des Programms
+    stdoutBuf += new TextDecoder().decode(new Uint8Array(d.buffer, d.byteOffset + 1, d.byteLength - 1));
+    let i;
+    while ((i = stdoutBuf.indexOf('\n')) >= 0) {
+      const line = stdoutBuf.slice(0, i).trim(); stdoutBuf = stdoutBuf.slice(i + 1);
+      const p = line.split(/\s+/);
+      if (line && p[0] !== 'W') log(line);
+    }
+  }
+}
+
+function dz(v) { return Math.abs(v) < DEADZONE ? 0 : (v - Math.sign(v) * DEADZONE) / (1 - DEADZONE); }
+function bar(id, v) {
+  const el = $(id), w = Math.abs(v) / 2;
+  el.style.width = w + '%'; el.style.left = (v >= 0 ? 50 : 50 - w) + '%';
+}
+
+function readPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) if (p && p.connected) return p;
+  return null;
+}
+
+setInterval(() => {
+  const pad = readPad();
+  let a = 0, b = 0, c = 0, flag = 0;   // a = Gas, b = Lenkung, c = Motor C
+  if (pad) {
+    setDot('dPad', 'ok'); $('tPad').textContent = 'Controller: ' + pad.id.replace(/\(.*\)/, '').trim();
+    const scale = +$('speed').value / 100;
+    const r2 = pad.buttons[7] ? pad.buttons[7].value : 0;
+    const l2 = pad.buttons[6] ? pad.buttons[6].value : 0;
+    a = Math.round((r2 - l2) * 100 * scale);           // R2 vor, L2 zurueck
+    b = Math.round(dz(pad.axes[0]) * 100);             // rechts = +
+    c = Math.round(-dz(pad.axes[3]) * 100 * scale);    // hoch = +
+    if (pad.buttons[1] && pad.buttons[1].pressed) flag = 2;        // Kreis: Not-Stopp
+  } else {
+    setDot('dPad'); $('tPad').textContent = 'Controller: Taste drücken, damit Chrome ihn erkennt';
+  }
+  bar('bA', a); bar('bB', b); bar('bC', c);
+  $('wA').textContent = a + ' %'; $('wB').textContent = b + ' %'; $('wC').textContent = c + ' %';
+  const mode = flag === 2 ? ['Not-Stopp', 'warn'] : ['Fahrbereit', 'ok'];
+  setDot('dMode', mode[1]); $('tMode').textContent = mode[0];
+
+  if (chr && running && !busy) {
+    const msg = `${a} ${b} ${c} ${flag}\n`;
+    sendCmd([0x06, ...new TextEncoder().encode(msg)]);   // an stdin des Hub-Programms
+  }
+}, 50);
+</script>
+</body>
+</html>
