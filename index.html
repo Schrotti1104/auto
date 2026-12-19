@@ -71,8 +71,8 @@
         <tr><td>Linker Stick ← →</td><td>Lenken (ganz = auf der Stelle drehen)</td></tr>
         <tr><td>Rechter Stick ↑ ↓</td><td>Motor C</td></tr>
         <tr><td>○ Kreis (halten)</td><td>Not-Stopp</td></tr>
-        <tr><td>Steuerkreuz ↑</td><td>Trompetenfanfare</td></tr>
-        <tr><td>Steuerkreuz ↓</td><td>Niederlagen-Sound</td></tr>
+        <tr><td>Steuerkreuz ↑</td><td>Radetzkymarsch (Auto hält an)</td></tr>
+        <tr><td>Steuerkreuz ↓</td><td>Stille Nacht (Auto hält an)</td></tr>
       </table>
     </div>
 
@@ -160,7 +160,7 @@ function onEvent(e) {
 }
 
 // Steuerkreuz: Taste, Ton-Nummer am Hub, Wort fuers Handy
-const DPAD = [[12, 3, ''], [13, 4, '']];   // hoch = Fanfare, runter = Niederlage; links/rechts nichts
+const DPAD = [[12, 3, ''], [13, 4, '']];   // hoch = Radetzkymarsch, runter = Stille Nacht; links/rechts nichts
 const dpadAlt = {};
 let tonWartet = 0;
 function sprich(wort) {
